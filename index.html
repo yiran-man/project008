@@ -449,7 +449,22 @@
                 { color: '#4ecdc4', score: 20, name: '青色食物' },
                 { color: '#ffe66d', score: 30, name: '黄色食物' },
                 { color: '#c44dff', score: 50, name: '紫色食物' }
-            ]
+            ],
+            // 大得分球配置
+            bigFood: {
+                // 触发分数阈值
+                scoreThreshold: 100,
+                // 大小倍数
+                sizeMultiplier: 1.8,
+                // 分数倍数
+                scoreMultiplier: 3,
+                // 特殊颜色
+                color: '#ffd700',
+                // 出现概率（百分比）
+                spawnChance: 20,
+                // 发光效果强度
+                glowIntensity: 20
+            }
         };
 
         // 游戏状态
@@ -744,13 +759,35 @@
             let food;
             let attempts = 0;
             
+            // 检查是否可以生成大得分球
+            const canSpawnBigFood = gameState.score >= GAME_CONFIG.bigFood.scoreThreshold;
+            const shouldSpawnBigFood = canSpawnBigFood && Math.random() * 100 < GAME_CONFIG.bigFood.spawnChance;
+            
             // 尝试生成不与蛇身重叠的食物
             do {
-                food = {
-                    x: Math.floor(Math.random() * maxX),
-                    y: Math.floor(Math.random() * maxY),
-                    ...GAME_CONFIG.foodTypes[Math.floor(Math.random() * GAME_CONFIG.foodTypes.length)]
-                };
+                if (shouldSpawnBigFood) {
+                    // 生成大得分球
+                    // 选择一个随机的基础食物类型
+                    const baseFood = GAME_CONFIG.foodTypes[Math.floor(Math.random() * GAME_CONFIG.foodTypes.length)];
+                    food = {
+                        x: Math.floor(Math.random() * maxX),
+                        y: Math.floor(Math.random() * maxY),
+                        color: GAME_CONFIG.bigFood.color,
+                        score: baseFood.score * GAME_CONFIG.bigFood.scoreMultiplier,
+                        name: '大得分球',
+                        isBig: true,
+                        sizeMultiplier: GAME_CONFIG.bigFood.sizeMultiplier,
+                        glowIntensity: GAME_CONFIG.bigFood.glowIntensity
+                    };
+                } else {
+                    // 生成普通食物
+                    food = {
+                        x: Math.floor(Math.random() * maxX),
+                        y: Math.floor(Math.random() * maxY),
+                        ...GAME_CONFIG.foodTypes[Math.floor(Math.random() * GAME_CONFIG.foodTypes.length)],
+                        isBig: false
+                    };
+                }
                 attempts++;
             } while (
                 attempts < 100 &&
@@ -800,14 +837,24 @@
             
             const x = gameState.food.x * GAME_CONFIG.gridSize;
             const y = gameState.food.y * GAME_CONFIG.gridSize;
-            const size = GAME_CONFIG.gridSize - 4;
+            
+            // 根据是否是大得分球调整大小
+            let baseSize = GAME_CONFIG.gridSize - 4;
+            let glowIntensity = 10;
+            
+            if (gameState.food.isBig) {
+                baseSize *= gameState.food.sizeMultiplier;
+                glowIntensity = gameState.food.glowIntensity;
+            }
+            
+            const size = baseSize;
             
             // 绘制食物（带发光效果）
             elements.ctx.save();
             
             // 发光效果
             elements.ctx.shadowColor = gameState.food.color;
-            elements.ctx.shadowBlur = 10;
+            elements.ctx.shadowBlur = glowIntensity;
             
             // 圆形食物
             elements.ctx.fillStyle = gameState.food.color;
@@ -832,6 +879,40 @@
                 Math.PI * 2
             );
             elements.ctx.fill();
+            
+            // 如果是大得分球，添加特殊效果
+            if (gameState.food.isBig) {
+                // 添加闪烁的星星效果
+                const time = Date.now() / 200;
+                const starCount = 4;
+                
+                for (let i = 0; i < starCount; i++) {
+                    const angle = (Math.PI * 2 / starCount) * i + time;
+                    const distance = size / 2 + 8;
+                    const starX = x + GAME_CONFIG.gridSize / 2 + Math.cos(angle) * distance;
+                    const starY = y + GAME_CONFIG.gridSize / 2 + Math.sin(angle) * distance;
+                    const starSize = 3 + Math.sin(time + i) * 1.5;
+                    
+                    elements.ctx.fillStyle = 'rgba(255, 215, 0, 0.8)';
+                    elements.ctx.beginPath();
+                    elements.ctx.arc(starX, starY, starSize, 0, Math.PI * 2);
+                    elements.ctx.fill();
+                }
+                
+                // 添加内部光环效果
+                const ringSize = size / 2 * 0.6;
+                elements.ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                elements.ctx.lineWidth = 2;
+                elements.ctx.beginPath();
+                elements.ctx.arc(
+                    x + GAME_CONFIG.gridSize / 2,
+                    y + GAME_CONFIG.gridSize / 2,
+                    ringSize,
+                    0,
+                    Math.PI * 2
+                );
+                elements.ctx.stroke();
+            }
             
             elements.ctx.restore();
         }
